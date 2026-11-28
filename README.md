@@ -2,6 +2,7 @@
 
 > **Transforming passive CCTV cameras into proactive, real-time threat intelligence and natural-language searchable video infrastructure.**
 
+[![Watch Demo Video](https://img.shields.io/badge/%E2%96%B6_Watch_Demo-YouTube-FF0000?style=flat-square&logo=youtube&logoColor=white)](https://youtu.be/IS_WXZ-JYoU?si=_2LgRaD5mksUYS1T)
 [![Camber Cloud](https://img.shields.io/badge/GPU-Camber_Cloud_GPU-10B981?style=flat-square&logo=nvidia&logoColor=white)](https://camber.cloud)
 [![Qwen2.5-VL](https://img.shields.io/badge/Local_VLM-Qwen2.5--VL--7B-FF6B6B?style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct)
 [![Gemini](https://img.shields.io/badge/Cloud_AI-Gemini_2.5_Flash-4285F4?style=flat-square&logo=google&logoColor=white)](https://deepmind.google/gemini)
@@ -9,6 +10,8 @@
 [![Supermemory](https://img.shields.io/badge/Memory-Supermemory-8B5CF6?style=flat-square)](https://supermemory.ai)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![React 19](https://img.shields.io/badge/Frontend-React_19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
+
+> 🎥 **Product Demo:** [Watch LensQL AI in Action on YouTube](https://youtu.be/IS_WXZ-JYoU?si=_2LgRaD5mksUYS1T)
 
 ---
 
