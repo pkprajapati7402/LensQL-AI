@@ -468,8 +468,9 @@ def _process_video_direct(video_id: str, video_name: str, file_path: str):
                     "Provide a concise, 1-2 sentence description of any person actions, posture, movement, or stealth/theft/suspicious behavior.\n"
                     "Output JSON: {\"description\": \"...\", \"is_fighting\": false, \"is_stealing\": false, \"is_erratic\": false}"
                 )
+                from services.gemini_synthesis import GEMINI_MODELS
                 resp = None
-                for m_id in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"]:
+                for m_id in GEMINI_MODELS:
                     try:
                         resp = gemini_client.models.generate_content(
                             model=m_id,
@@ -595,6 +596,7 @@ def _process_video_background(video_id: str, video_name: str, file_path: str):
     """Background: Try Modal if configured, otherwise fallback to Direct pipeline."""
     # Pre-extract representative keyframe for interactive geofencing
     try:
+        import cv2
         cap_bg = cv2.VideoCapture(file_path)
         ret_bg, frame_bg = cap_bg.read()
         cap_bg.release()
