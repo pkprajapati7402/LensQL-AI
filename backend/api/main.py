@@ -413,7 +413,7 @@ def _process_video_direct(video_id: str, video_name: str, file_path: str):
         _jobs[video_id]["progress"] = 40 + int(((idx + 1) / len(all_subclips)) * 40)
         win_start = sc["start_sec"]
         win_end = sc["end_sec"]
-        clip_id = f"c{sc['chunk_index']:02d}_w{sc['window_index']:04d}_{idx:02d}"
+        clip_id = f"{video_id}_c{sc['chunk_index']:02d}_w{sc['window_index']:04d}_{idx:02d}"
 
         cap = cv2.VideoCapture(file_path)
         cap.set(cv2.CAP_PROP_POS_MSEC, win_start * 1000)
@@ -454,14 +454,19 @@ def _process_video_direct(video_id: str, video_name: str, file_path: str):
 
         caption_text = ""
         vlm_flags = {"is_fighting": False, "is_stealing": False, "is_erratic": False}
-
-        if gemini_client and frames:
+        img_parts = []
+        if frames:
             try:
                 from PIL import Image
-                from google.genai import types
                 k_step = max(1, len(frames) // 4)
                 sampled_frames = frames[::k_step][:4]
                 img_parts = [Image.fromarray(cv2.cvtColor(f[1], cv2.COLOR_BGR2RGB)) for f in sampled_frames]
+            except Exception:
+                img_parts = []
+
+        if gemini_client and img_parts:
+            try:
+                from google.genai import types
 
                 prompt = (
                     "You are a Forensic Video Surveillance Analyst. Analyze these sequential CCTV frames.\n"
@@ -530,6 +535,13 @@ def _process_video_direct(video_id: str, video_name: str, file_path: str):
                 alert_stage = "Stage B"
                 alert_score = max(alert_score, 0.65)
 
+        clip_embedding = [0.0] * 768
+        try:
+            from services.clip_search import encode_images, encode_text
+            clip_embedding = encode_images(img_parts) if img_parts else encode_text(caption_text)
+        except Exception:
+            pass
+
         events.append({
             "clip_id": clip_id,
             "video_source": video_name,
@@ -556,7 +568,7 @@ def _process_video_direct(video_id: str, video_name: str, file_path: str):
                 "stage": alert_stage,
                 "reason": f"Activity: {top_event['label']}",
             },
-            "_clip_embedding": [0.0] * 768,
+            "_clip_embedding": clip_embedding,
             "_track_trajectories": {},
             "processed_at": datetime.utcnow().isoformat() + "Z",
             "processing_gpu": "Direct-GPU",
@@ -1238,31 +1250,37 @@ def modal_benchmark():
 
 @app.get("/api/benchmarks/vectorai")
 def vectorai_benchmark():
-    """VectorAI (Actian) search latency benchmark — runs a live test query."""
+    """VectorAI (Actian / embedded fallback) search latency benchmark — runs a live test query."""
     import time as _time
     from services.clip_search import hybrid_search, encode_text
+    from services.vectordb import collection_stats, COLLECTION_NAME
     from services.db import get_stats
 
     # Measure CLIP text-encode latency
-    t0 = _time.time()
-    encode_text("person walking aggressive behavior surveillance")
-    encode_ms = round((_time.time() - t0) * 1000, 1)
+    encode_ms = 0.0
+    try:
+        t0 = _time.time()
+        encode_text("person walking aggressive behavior surveillance")
+        encode_ms = round((_time.time() - t0) * 1000, 1)
+    except Exception:
+        pass
 
-    # Measure end-to-end hybrid search latency (CLIP + SQLite)
+    # Measure end-to-end hybrid search latency (CLIP Vector + SQLite)
     t1 = _time.time()
     results = hybrid_search(query="person walking", video_id=None, top_k=5)
     search_ms = round((_time.time() - t1) * 1000, 1)
 
-    # Total vector count ≈ total events (each event has a 768-dim CLIP vector)
+    vstats = collection_stats()
     s = get_stats()
 
     return {
-        "collection":                "vigilant_clips",
+        "collection":                vstats.get("collection", COLLECTION_NAME),
+        "backend":                   vstats.get("backend", "Embedded Cosine Index"),
         "dimensions":                768,
         "distance_metric":           "COSINE",
         "model":                     "CLIP ViT-L/14",
         "clip_encode_latency_ms":    encode_ms,
         "hybrid_search_latency_ms":  search_ms,
-        "total_vectors":             s.get("total_events", 0),
+        "total_vectors":             vstats.get("count") or s.get("total_events", 0),
         "results_returned":          len(results),
     }

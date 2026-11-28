@@ -133,6 +133,16 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     FOREIGN KEY (video_id) REFERENCES videos(id)
 );
 CREATE INDEX IF NOT EXISTS idx_chat_video ON chat_messages(video_id, created_at);
+
+-- Embedded CLIP vector index (used seamlessly when Actian gRPC server is unavailable)
+CREATE TABLE IF NOT EXISTS event_vectors (
+    clip_id      TEXT PRIMARY KEY,
+    video_id     TEXT NOT NULL,
+    vector_blob  BLOB NOT NULL,
+    payload_json TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_evvec_video_id ON event_vectors(video_id);
 """
 
 

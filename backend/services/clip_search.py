@@ -72,6 +72,7 @@ def _expand_query(query: str) -> List[str]:
 
 _clip_model = None
 _clip_processor = None
+_clip_device = "cpu"
 _clip_unavailable_reason: Optional[str] = None
 _clip_warned_unavailable = False
 
@@ -80,7 +81,7 @@ CACHE_DIR = Path(__file__).parent.parent / ".clip_cache"
 
 
 def _load_clip():
-    global _clip_model, _clip_processor, _clip_unavailable_reason
+    global _clip_model, _clip_processor, _clip_device, _clip_unavailable_reason
     if _clip_model is not None:
         return
     if _clip_unavailable_reason:
@@ -98,12 +99,14 @@ def _load_clip():
 
     os.makedirs(CACHE_DIR, exist_ok=True)
     os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
-    print("Loading CLIP text encoder (CPU)...")
+    _clip_device = "cuda" if torch.cuda.is_available() else "cpu"
+    print(f"Loading CLIP encoder ({_clip_device.upper()})...")
 
     _clip_model = CLIPModel.from_pretrained(CLIP_MODEL_ID, cache_dir=str(CACHE_DIR))
+    _clip_model.to(_clip_device)
     _clip_model.eval()
     _clip_processor = CLIPProcessor.from_pretrained(CLIP_MODEL_ID, cache_dir=str(CACHE_DIR))
-    print("CLIP text encoder loaded")
+    print("CLIP encoder loaded")
 
 
 def encode_text(query: str) -> List[float]:
@@ -112,6 +115,7 @@ def encode_text(query: str) -> List[float]:
     _load_clip()
     inputs = _clip_processor(text=[query], return_tensors="pt", padding=True,
                               truncation=True, max_length=77)
+    inputs = {k: v.to(_clip_device) for k, v in inputs.items()}
     with torch.no_grad():
         # Use text_model + text_projection directly — same reason as vision side:
         # get_text_features() has version-dependent return types.
@@ -129,18 +133,47 @@ def encode_text(query: str) -> List[float]:
     return vector
 
 
+def encode_images(images: List[Any]) -> List[float]:
+    """Encode a list of PIL Images into an averaged, L2-normalized 768-dim CLIP vector."""
+    import torch
+    if not images:
+        return [0.0] * 768
+    _load_clip()
+    ci = _clip_processor(images=images, return_tensors="pt", padding=True)
+    pixel_values = ci["pixel_values"].to(_clip_device)
+    with torch.no_grad():
+        vision_out = _clip_model.vision_model(pixel_values=pixel_values)
+        pooled     = vision_out.pooler_output
+        feats      = _clip_model.visual_projection(pooled)
+        feats      = feats / feats.norm(dim=-1, keepdim=True)
+        mean_vec   = feats.mean(dim=0)
+        mean_vec   = mean_vec / mean_vec.norm()
+    vector = mean_vec.cpu().float().tolist()
+    assert len(vector) == 768 and isinstance(vector[0], float), (
+        f"CLIP image encode: expected 768 floats, got len={len(vector)}"
+    )
+    return vector
+
+
 # ─── Search Functions ────────────────────────────────────────────────────────
 
 def _search_vectorai(query: str, video_id: Optional[str], top_k: int) -> List[Dict]:
-    """CLIP vector KNN search via VectorAI."""
+    """CLIP vector KNN search via Actian VectorAI (or embedded SQLite+NumPy store)."""
     global _clip_warned_unavailable
     try:
         query_vector = encode_text(query)
         from services.vectordb import search_by_vector
-        results = search_by_vector(query_vector=query_vector, top_k=top_k * 2)
+        results = search_by_vector(query_vector=query_vector, top_k=top_k * 2, video_id=video_id)
         if video_id:
-            results = [r for r in results if r.get("payload", {}).get("video_source", "").replace(".", "_").replace(" ", "_") == video_id
-                       or r.get("video_id") == video_id]
+            target_vid = video_id.lower()
+            results = [
+                r for r in results
+                if (
+                    r.get("video_id")
+                    or r.get("payload", {}).get("video_id")
+                    or r.get("payload", {}).get("video_source", "").replace(".", "_").replace(" ", "_")
+                ).lower() == target_vid
+            ]
         return results[:top_k]
     except RuntimeError as e:
         # Keep chat usable via caption search when local CLIP deps are absent.

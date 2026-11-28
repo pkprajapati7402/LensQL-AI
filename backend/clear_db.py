@@ -1,6 +1,5 @@
 import sqlite3
 import os
-from cortex import CortexClient
 
 DB_PATH = 'vigilant.db'
 VECTORDB_HOST = "localhost:50051"
@@ -18,6 +17,7 @@ else:
 
 print("\nClearing VectorAI Collection...")
 try:
+    from cortex import CortexClient
     with CortexClient(VECTORDB_HOST) as client:
         if client.has_collection(COLLECTION_NAME):
             client.delete_collection(COLLECTION_NAME)
